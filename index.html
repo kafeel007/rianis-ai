@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RIANIS AI</title>
+<style>
+:root{
+  --void:#03060c; --navy:#071127; --panel:#0a1730; --panel2:#0d1e3d; --line:#15335f;
+  --arc:#1fa2ff; --ice:#8defff; --text:#e6f1ff; --dim:#86a0c6; --amber:#ffb020; --ok:#3de0a0; --bad:#ff5d6c;
+  --f:"Bahnschrift","DIN Alternate","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{
+  font-family:var(--f);color:var(--text);background:
+    radial-gradient(1200px 700px at 50% -10%,#0b2349 0%,transparent 60%),
+    radial-gradient(800px 600px at 100% 100%,#061a38 0%,transparent 60%),var(--void);
+  overflow:hidden;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:84px 1fr;height:100dvh}
+/* rail */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-right:1px solid var(--line);background:linear-gradient(180deg,#071634cc,#040a18cc)}
+.logo{width:42px;height:42px;border-radius:50%;margin-bottom:10px;border:2px solid var(--arc);display:grid;place-items:center;box-shadow:0 0 18px #1fa2ff66, inset 0 0 12px #1fa2ff55;font-weight:700;color:var(--ice)}
+.nav{display:flex;flex-direction:column;gap:4px;width:100%;overflow-y:auto;scrollbar-width:none}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 2px;border-radius:12px;color:var(--dim);font-size:11px;border:1px solid transparent;transition:.2s}
+.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nav button:hover{color:var(--text)}
+.nav button[aria-current=page]{color:var(--ice);background:#1fa2ff1c;border-color:#1fa2ff55;box-shadow:0 0 16px #1fa2ff33}
+
+/* main */
+.main{display:flex;flex-direction:column;min-width:0;height:100dvh}
+.top{display:flex;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:18px;font-weight:600;letter-spacing:.14em;margin-right:auto}
+.top h1 small{display:block;font-size:11px;letter-spacing:.02em;color:var(--dim);font-weight:400}
+.chip{display:flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--line);border-radius:99px;font-size:12px;color:var(--dim);background:#0a173088}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.off{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.dot.mic{background:var(--ice);box-shadow:0 0 8px var(--ice)}
+.kill{border:1px solid #ff5d6c88;color:#ff8a95;padding:6px 12px;border-radius:99px;font-size:12px}
+.kill:hover{background:#ff5d6c22}
+.views{flex:1;overflow-y:auto;padding:20px}
+.view{display:none;max-width:1180px;margin:0 auto}
+.view.on{display:block}
+.view>h2{font-size:22px;font-weight:600;margin-bottom:4px}
+.view>p.sub{color:var(--dim);margin-bottom:18px;font-size:14px}
+
+/* panels */
+.panel{background:linear-gradient(180deg,var(--panel),#081326);border:1px solid var(--line);border-radius:16px;padding:16px;position:relative}
+.panel::before,.panel::after{content:"";position:absolute;width:14px;height:14px;border:2px solid var(--arc);opacity:.7}
+.panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0;border-top-left-radius:16px}
+.panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0;border-bottom-right-radius:16px}
+.panel h3{font-size:14px;font-weight:600;margin-bottom:12px;color:var(--ice)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+
+/* core */
+.corewrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:14px}
+.stage{display:flex;flex-direction:column;align-items:center;padding:10px 16px 20px;min-height:560px}
+#core{width:min(100%,520px);aspect-ratio:1;display:block}
+.state{font-size:15px;color:var(--ice);margin-top:-8px;min-height:22px}
+.tx{margin-top:6px;color:var(--dim);font-size:15px;text-align:center;min-height:44px;max-width:460px}
+.mic{margin-top:12px;display:flex;align-items:center;gap:10px;padding:12px 22px;border-radius:99px;border:1px solid var(--arc);background:#1fa2ff1f;color:var(--ice);font-weight:600;box-shadow:0 0 22px #1fa2ff44;transition:.2s}
+.mic:hover{background:#1fa2ff33}
+.mic[disabled]{opacity:.6;cursor:default}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.chips button{padding:7px 12px;border:1px solid var(--line);border-radius:99px;font-size:13px;color:var(--dim)}
+.chips button:hover{color:var(--text);border-color:var(--arc)}
+.col{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #12294d}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1;min-width:0}
+.row small{display:block;color:var(--dim);font-size:12px}
+.meter{height:6px;border-radius:9px;background:#0f2548;overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--arc),var(--ice));border-radius:9px;transition:width .6s}
+.vit{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.vit b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.vit span{font-size:12px;color:var(--dim);display:block}
+.log{list-style:none;padding:0;font-size:13px;color:var(--dim);display:flex;flex-direction:column;gap:7px;max-height:180px;overflow:auto}
+.log li b{color:var(--text);font-weight:500}
+
+/* buttons */
+.btn{padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:14px;transition:.2s}
+.btn:hover{border-color:var(--arc);box-shadow:0 0 14px #1fa2ff33}
+.btn.pri{background:#1fa2ff2b;border-color:var(--arc);color:var(--ice)}
+.btn.warn{border-color:#ffb02099;color:var(--amber)}
+.btn.warn:hover{box-shadow:0 0 14px #ffb02033;border-color:var(--amber)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* chat */
+.chat{display:flex;flex-direction:column;height:calc(100dvh - 230px);min-height:380px}
+.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.msg{max-width:78%;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.5}
+.msg.me{align-self:flex-end;background:#1fa2ff26;border:1px solid #1fa2ff66}
+.msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
+.compose{display:flex;gap:8px;margin-top:12px}
+.compose input,.field{flex:1;background:#06112a;border:1px solid var(--line);border-radius:10px;padding:11px 14px;outline:0}
+.compose input:focus,.field:focus{border-color:var(--arc)}
+
+/* files */
+.drop{border:1.5px dashed #1fa2ff77;border-radius:14px;padding:22px;text-align:center;color:var(--dim);margin-bottom:14px;background:#1fa2ff0a}
+.tag{font-size:11px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.tag.ok{color:var(--ok);border-color:#3de0a055}
+.tag.pend{color:var(--amber);border-color:#ffb02055}
+
+/* toggles */
+.sw{position:relative;width:44px;height:24px;flex:none}
+.sw input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.sw span{position:absolute;inset:0;border-radius:99px;background:#102a52;border:1px solid var(--line);transition:.2s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--dim);transition:.2s}
+.sw input:checked+span{background:#1fa2ff44;border-color:var(--arc)}
+.sw input:checked+span::after{left:23px;background:var(--ice)}
+.sw input:focus-visible+span{outline:2px solid var(--ice);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--arc)}
+select.field{flex:none}
+
+@media (max-width:900px){
+  .app{grid-template-columns:68px 1fr}
+  .rail{padding-inline:5px}
+  .top{padding:10px 12px}
+  .top h1{width:100%;margin-right:0}
+  .top .chip{font-size:11px;padding:5px 8px}
+  .views{padding:12px}
+  .corewrap{grid-template-columns:1fr}
+  .stage{min-height:430px}
+  #core{width:min(100%,430px)}
+  .g2,.g3{grid-template-columns:1fr}
+  .chat{height:calc(100dvh - 210px)}
+}
+
+@media (max-width:520px){
+  .app{grid-template-columns:58px 1fr}
+  .logo{width:36px;height:36px}
+  .nav button{font-size:9px;padding:7px 1px}
+  .top h1 small{display:none}
+  .top .chip:nth-of-type(3),.top .chip:nth-of-type(4){display:none}
+  .kill{padding:5px 8px}
+  .corewrap{gap:10px}
+  .stage{min-height:360px;padding-inline:8px}
+  .vit{gap:6px}
+  .msg{max-width:92%}
+}
+
+dialog{margin:auto;border:1px solid var(--amber);border-radius:16px;background:var(--panel);color:var(--text);padding:22px;max-width:380px;box-shadow:0 0 40px #ffb02033}
+dialog::backdrop{background:#000a}
+dialog h3{color:var(--amber);margin-bottom:8px}
+dialog p{color:var(--dim);font-size:14px;margin-bottom:16px}
+
+@media (max-width:860px){
+  body{overflow:auto}
+  .app{grid-template-columns:1fr;grid-template-rows:1fr auto;height:100dvh}
+  .rail{order:2;flex-direction:row;border-right:0;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .logo{display:none}
+  .nav{flex-direction:row;overflow-x:auto;overflow-y:hidden}
+  .nav button{min-width:62px}
+  .top{padding:10px 14px}
+  .views{padding:14px}
+  .corewrap,.g2,.g3{grid-template-columns:1fr}
+  .stage{min-height:0}
+  .chat{height:calc(100dvh - 300px)}
+  .msg{max-width:90%}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail" aria-label="Main navigation">
+    <div class="logo" aria-hidden="true">R</div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <h1>RIANIS AI<small>Personal assistant for your laptop and phone</small></h1>
+      <div class="chip"><span class="dot" id="dLap"></span><span id="tLap">Laptop · Wi-Fi · 12 ms</span></div>
+      <div class="chip"><span class="dot" id="dPhone"></span><span id="tPhone">Phone · Wi-Fi · 9 ms</span></div>
+      <div class="chip"><span class="dot mic"></span><span>Listening for “Hey RIANIS”</span></div>
+      <button class="kill" id="kill">Disconnect all devices</button>
+    </header>
+
+    <main class="views">
+
+      <!-- CORE -->
+      <section class="view on" id="v-core">
+        <div class="corewrap">
+          <div class="panel stage">
+            <canvas id="core" aria-label="RIANIS AI core animation"></canvas>
+            <div class="state" id="state">Ready</div>
+            <div class="tx" id="tx">Say “Hey RIANIS” or tap the button below.</div>
+            <button class="mic" id="mic">Talk to RIANIS</button>
+            <div class="chips" id="chips"></div>
+          </div>
+          <div class="col">
+            <div class="panel">
+              <h3>Connected devices</h3>
+              <div class="row"><div class="grow">Rianis-Laptop<small>Windows · agent v1.0</small></div><span class="tag ok" id="s1">Online</span></div>
+              <div class="row"><div class="grow">Pixel phone<small>Android · app v1.0</small></div><span class="tag ok" id="s2">Online</span></div>
+            </div>
+            <div class="panel">
+              <h3>Laptop status</h3>
+              <div class="vit">
+                <div><b id="cpu">23%</b><span>CPU</span></div>
+                <div><b id="ram">41%</b><span>Memory</span></div>
+                <div><b id="bat">86%</b><span>Battery</span></div>
+              </div>
+            </div>
+            <div class="panel">
+              <h3>Recent activity</h3>
+              <ul class="log" id="log">
+                <li><b>Pairing approved</b> · phone · 2 min ago</li>
+                <li><b>Folder shared</b> · Projects · 1 h ago</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAT -->
+      <section class="view" id="v-chat">
+        <h2>AI chat</h2><p class="sub">Type to RIANIS. Your history syncs between laptop and phone.</p>
+        <div class="panel chat">
+          <div class="msgs" id="msgs">
+            <div class="msg ai">Hi, I’m RIANIS. Ask me anything, or tell me what to do on your laptop or phone.</div>
+          </div>
+          <div class="compose"><input id="ci" placeholder="Message RIANIS" aria-label="Message"><button class="btn pri" id="send">Send</button></div>
+        </div>
+      </section>
+
+      <!-- LAPTOP -->
+      <section class="view" id="v-laptop">
+        <h2>Laptop control</h2><p class="sub">Rianis-Laptop · every action is checked and logged.</p>
+        <div class="grid g2">
+          <div class="panel">
+            <h3>Live status</h3>
+            <div class="row"><div class="grow">CPU<div class="meter"><i id="mCpu" style="width:23%"></i></div></div></div>
+            <div class="row"><div class="grow">Memory<div class="meter"><i id="mRam" style="width:41%"></i></div></div></div>
+            <div class="row"><div class="grow">Battery<div class="meter"><i id="mBat" style="width:86%"></i></div></div></div>
+          </div>
+          <div class="panel">
+            <h3>Quick actions</h3>
+            <div class="actions" id="lapActs"></div>
+          </div>
+          <div class="panel">
+            <h3>Volume and brightness</h3>
+            <div class="row"><div class="grow">Volume<input type="range" value="55" aria-label="Volume"></div></div>
+            <div class="row"><div class="grow">Brightness<input type="range" value="70" aria-label="Brightness"></div></div>
+          </div>
+          <div class="panel">
+            <h3>Allowed apps</h3>
+            <div class="actions" id="apps"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PHONE -->
+      <section class="view" id="v-phone">
+        <h2>Phone control</h2><p class="sub">Pixel phone · notifications and actions.</p>
+        <div class="grid g2">
+          <div class="panel">
+            <h3>Phone status</h3>
+            <div class="row"><div class="grow">Battery<div class="meter"><i style="width:64%"></i></div></div><b>64%</b></div>
+            <div class="row"><div class="grow">Storage<div class="meter"><i style="width:48%"></i></div></div><b>48%</b></div>
+            <div class="actions" style="margin-top:12px"><button class="btn" data-log="Phone is ringing">Ring phone</button><button class="btn" data-log="Phone locked">Lock phone</button></div>
+          </div>
+          <div class="panel">
+            <h3>Notifications</h3>
+            <div class="row"><div class="grow">Mom<small>Dinner at 8?</small></div><button class="btn" data-log="Reply drafted — waiting for your approval">Draft reply</button></div>
+            <div class="row"><div class="grow">Calendar<small>Project review in 40 min</small></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FILES -->
+      <section class="view" id="v-files">
+        <h2>File transfer</h2><p class="sub">Send files both ways. Encrypted, with a checksum check on arrival.</p>
+        <div class="drop">
+          <div style="margin-bottom:10px">Choose files to send to your laptop</div>
+          <input type="file" id="fi" multiple hidden>
+          <button class="btn pri" id="pick">Select files</button>
+        </div>
+        <div class="panel"><h3>Transfers</h3><div id="xfers"></div></div>
+      </section>
+
+      <!-- MEMORY -->
+      <section class="view" id="v-memory">
+        <h2>Memory</h2><p class="sub">What RIANIS remembers about you. Delete anything, any time.</p>
+        <div class="grid g2">
+          <div class="panel"><h3>Personal</h3><div id="memP"></div></div>
+          <div class="panel"><h3>Projects</h3><div id="memJ"></div></div>
+        </div>
+      </section>
+
+      <!-- KNOWLEDGE -->
+      <section class="view" id="v-know">
+        <h2>Global knowledge</h2><p class="sub">Live web research with sources. RIANIS flags what it is unsure about.</p>
+        <div class="compose" style="margin:0 0 14px"><input id="ki" placeholder="Search the world" aria-label="Search"><button class="btn pri" id="ks">Search</button></div>
+        <div class="grid" id="kres"><div class="panel" style="color:var(--dim)">Search a topic to compare sources.</div></div>
+      </section>
+
+      <!-- DEVICES -->
+      <section class="view" id="v-dev">
+        <h2>Device connections</h2><p class="sub">Pair with a QR code. Remote access goes through a private VPN or relay only.</p>
+        <div class="grid g2">
+          <div class="panel" style="text-align:center">
+            <h3>Pair a new device</h3>
+            <canvas id="qr" width="168" height="168" aria-label="Pairing code"></canvas>
+            <div style="color:var(--dim);font-size:13px;margin-top:8px">Code expires in <span id="exp">05:00</span></div>
+          </div>
+          <div class="panel">
+            <h3>Connection health</h3>
+            <div class="row"><div class="grow">Rianis-Laptop<small>Local Wi-Fi · encrypted</small></div><span class="tag ok" id="s3">12 ms</span></div>
+            <div class="row"><div class="grow">Pixel phone<small>Local Wi-Fi · encrypted</small></div><span class="tag ok" id="s4">9 ms</span></div>
+            <div class="row"><div class="grow">Remote relay<small>Private VPN</small></div><span class="tag">Standby</span></div>
+            <div class="actions" style="margin-top:12px"><button class="btn" data-log="Diagnostics passed">Run diagnostics</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="view" id="v-set">
+        <h2>Settings</h2><p class="sub">Voice, privacy, and permissions.</p>
+        <div class="grid g2">
+          <div class="panel">
+            <h3>Voice</h3>
+            <div class="row"><div class="grow">Wake word “Hey RIANIS”</div><label class="sw"><input type="checkbox" checked aria-label="Wake word"><span></span></label></div>
+            <div class="row"><div class="grow">Keep the conversation going</div><label class="sw"><input type="checkbox" checked aria-label="Continuous conversation"><span></span></label></div>
+            <div class="row"><div class="grow">Speaking speed<input type="range" min="50" max="150" value="100" aria-label="Speaking speed"></div></div>
+            <div class="row"><div class="grow">Microphone sensitivity<input type="range" value="60" aria-label="Microphone sensitivity"></div></div>
+            <div class="row"><div class="grow">Language</div><select class="field" aria-label="Language"><option>English</option><option>தமிழ் (Tamil)</option></select></div>
+          </div>
+          <div class="panel">
+            <h3>Security</h3>
+            <div class="row"><div class="grow">Confirm before shutdown<small>Always on</small></div><label class="sw"><input type="checkbox" checked disabled aria-label="Confirm shutdown"><span></span></label></div>
+            <div class="row"><div class="grow">Confirm before sending messages</div><label class="sw"><input type="checkbox" checked aria-label="Confirm messages"><span></span></label></div>
+            <div class="row"><div class="grow">Keep an activity log</div><label class="sw"><input type="checkbox" checked aria-label="Activity log"><span></span></label></div>
+            <div class="row"><div class="grow">Allowed folders<small>Projects, Downloads</small></div><button class="btn">Edit</button></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dT">Confirm action</h3>
+  <p id="dP"></p>
+  <div class="actions"><button class="btn warn" id="dOk">Confirm</button><button class="btn" id="dNo">Cancel</button></div>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const I={
+ core:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+ laptop:'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 20h20"/>',
+ phone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+ files:'<path d="M7 4v14M7 18l-3-3M7 18l3-3M17 20V6M17 6l-3 3M17 6l3 3"/>',
+ memory:'<path d="M4 7h16M4 12h16M4 17h10"/>',
+ know:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+ dev:'<circle cx="7" cy="12" r="3"/><circle cx="17" cy="12" r="3"/><path d="M10 12h4"/>',
+ set:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'
+};
+const NAV=[['core','Core'],['chat','Chat'],['laptop','Laptop'],['phone','Phone'],['files','Files'],['memory','Memory'],['know','Knowledge'],['dev','Devices'],['set','Settings']];
+const nav=$('#nav');
+NAV.forEach(([id,l],i)=>{
+  const b=document.createElement('button');
+  b.innerHTML=`<svg viewBox="0 0 24 24">${I[id]}</svg>${l}`;
+  b.onclick=()=>show(id);
+  if(!i)b.setAttribute('aria-current','page');
+  b.dataset.id=id;nav.appendChild(b);
+});
+function show(id){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+id));
+  nav.querySelectorAll('button').forEach(b=>{
+    const active=b.dataset.id===id;
+    b.toggleAttribute('aria-current',active);
+    if(active)b.setAttribute('aria-current','page');
+  });
+  if(id==='core')requestAnimationFrame(fit);
+}
+
+/* activity log */
+function log(t){
+  const li=document.createElement('li');li.innerHTML=`<b>${t}</b> · just now`;
+  $('#log').prepend(li);
+}
+document.addEventListener('click',e=>{const d=e.target.closest('[data-log]');if(d)log(d.dataset.log)});
+
+/* confirm dialog */
+function confirmAct(title,msg,ok){
+  $('#dT').textContent=title;$('#dP').textContent=msg;
+  $('#dOk').onclick=()=>{$('#dlg').close();ok&&ok()};
+  $('#dNo').onclick=()=>{$('#dlg').close();log('Cancelled: '+title)};
+  $('#dlg').showModal();
+}
+
+/* quick actions */
+[['Lock','Laptop locked',0],['Sleep','Laptop going to sleep',0],['Wake up','Wake-on-LAN packet sent',0],['Restart','Restart the laptop?',1],['Shut down','Shut down the laptop?',1]]
+.forEach(([n,m,c])=>{
+  const b=document.createElement('button');b.className='btn'+(c?' warn':'');b.textContent=n;
+  b.onclick=()=>c?confirmAct(m,'Unsaved work on the laptop may be lost.',()=>log(n+' sent to laptop')):log(m);
+  $('#lapActs').appendChild(b);
+});
+['Chrome','VS Code','Terminal','Spotify','Notes'].forEach(n=>{
+  const b=document.createElement('button');b.className='btn';b.textContent='Open '+n;
+  b.onclick=()=>log(n+' opened on laptop');$('#apps').appendChild(b);
+});
+
+/* voice states */
+const STATES={
+  idle:{c:'31,162,255',t:'Ready'},listening:{c:'141,239,255',t:'Listening'},
+  thinking:{c:'125,150,255',t:'Thinking'},speaking:{c:'141,239,255',t:'Speaking'}
+};
+let state='idle',busy=false;
+const SCRIPTS=[
+ {q:'“Hey RIANIS, open VS Code on my laptop.”',p:'Checking permission, then launching the app…',a:'Opening VS Code on your laptop.',done:()=>log('VS Code opened on laptop')},
+ {q:'“Hey RIANIS, show my laptop battery.”',p:'Reading laptop status…',a:'Your laptop is at 86% and not charging.'},
+ {q:'“Hey RIANIS, shut down my laptop.”',p:'This is a sensitive action…',a:'That needs your confirmation first.',done:()=>confirmAct('Shut down the laptop?','RIANIS will turn off Rianis-Laptop. Unsaved work may be lost.',()=>log('Shut down sent to laptop'))}
+];
+let si=0;
+function setState(s,txt){state=s;$('#state').textContent=STATES[s].t;if(txt!=null)$('#tx').textContent=txt}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function run(sc){
+  if(busy)return;busy=true;$('#mic').disabled=true;
+  setState('listening',sc.q);await wait(2600);
+  setState('thinking',sc.p);await wait(1700);
+  setState('speaking',sc.a);await wait(2800);
+  setState('idle','Say “Hey RIANIS” or tap the button below.');
+  busy=false;$('#mic').disabled=false;sc.done&&sc.done();
+}
+$('#mic').onclick=()=>run(SCRIPTS[si++%SCRIPTS.length]);
+['Open VS Code','Show laptop battery','Shut down laptop'].forEach((n,i)=>{
+  const b=document.createElement('button');b.textContent=n;b.onclick=()=>run(SCRIPTS[i]);$('#chips').appendChild(b);
+});
+
+/* core canvas */
+const cv=$('#core'),ctx=cv.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let W=0,H=0;const N=96,amps=new Array(N).fill(.08);
+function fit(){
+  const r=cv.getBoundingClientRect();if(!r.width)return;
+  const d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;
+  cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+}
+addEventListener('resize',fit);
+function ring(cx,cy,r,w,dash,rot,col,a){
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);
+  ctx.setLineDash(dash);ctx.lineWidth=w;ctx.strokeStyle=`rgba(${col},${a})`;
+  ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.restore();
+}
+function draw(t){
+  requestAnimationFrame(draw);
+  if(!W)return;
+  if(reduce)t=0;
+  const col=STATES[state].c,cx=W/2,cy=H/2,R=Math.min(W,H)/2,r0=R*.5;
+  ctx.clearRect(0,0,W,H);
+  const glow=state==='idle'?.22:state==='thinking'?.3:.42;
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,R*.8);
+  g.addColorStop(0,`rgba(${col},${glow})`);g.addColorStop(.6,`rgba(31,162,255,.07)`);g.addColorStop(1,'rgba(31,162,255,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // outer rings
+  ring(cx,cy,R*.97,1,[],0,'31,162,255',.35);
+  ring(cx,cy,R*.9,2,[R*.35,R*.12],t/4200,'31,162,255',.55);
+  ring(cx,cy,R*.83,1.2,[3,9],-t/6000,col,.5);
+  // ticks
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(t/9000);ctx.strokeStyle='rgba(31,162,255,.4)';
+  for(let i=0;i<120;i++){const a=i/120*Math.PI*2,l=i%10===0?9:4;ctx.lineWidth=i%10===0?1.6:1;
+    ctx.beginPath();ctx.moveTo(Math.cos(a)*R*.97,Math.sin(a)*R*.97);ctx.lineTo(Math.cos(a)*(R*.97-l),Math.sin(a)*(R*.97-l));ctx.stroke()}
+  ctx.restore();
+  // waveform ring
+  ctx.lineCap='round';ctx.lineWidth=Math.max(2,R*.014);
+  const head=(t/22)%N;
+  for(let i=0;i<N;i++){
+    let tg;
+    if(state==='listening')tg=.14+.62*Math.abs(Math.sin(t/130+i*1.7)*Math.sin(t/310+i*.6));
+    else if(state==='speaking')tg=.18+.55*Math.abs(Math.sin(t/190+i*.36))*(.6+.4*Math.sin(t/650));
+    else if(state==='thinking'){let d=(head-i+N)%N;tg=.05+(d<22?(1-d/22)*.5:0)}
+    else tg=.07+.04*Math.sin(t/900+i*.3);
+    amps[i]+=(tg-amps[i])*.2;
+    const a=i/N*Math.PI*2-Math.PI/2,l=amps[i]*R*.3;
+    ctx.strokeStyle=`rgba(${col},${.45+amps[i]*.8})`;
+    ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);ctx.lineTo(cx+Math.cos(a)*(r0+l+3),cy+Math.sin(a)*(r0+l+3));ctx.stroke();
+  }
+  // inner
+  ring(cx,cy,r0*.82,3,[r0*.5,r0*.2],-t/2200,col,.9);
+  ring(cx,cy,r0*.66,1.2,[2,6],t/3000,'31,162,255',.7);
+  const pulse=1+(state==='speaking'?.06*Math.sin(t/120):state==='listening'?.04*Math.sin(t/200):.02*Math.sin(t/800));
+  const cg=ctx.createRadialGradient(cx,cy,0,cx,cy,r0*.5*pulse);
+  cg.addColorStop(0,'#ffffff');cg.addColorStop(.35,`rgba(${col},.95)`);cg.addColorStop(1,'rgba(31,162,255,.05)');
+  ctx.fillStyle=cg;ctx.beginPath();ctx.arc(cx,cy,r0*.5*pulse,0,Math.PI*2);ctx.fill();
+  // arc-reactor triangle
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(-t/3500);ctx.strokeStyle='rgba(3,6,12,.55)';ctx.lineWidth=1.5;
+  ctx.beginPath();for(let k=0;k<3;k++){const a=k*Math.PI*2/3-Math.PI/2;ctx.lineTo(Math.cos(a)*r0*.3,Math.sin(a)*r0*.3)}ctx.closePath();ctx.stroke();ctx.restore();
+}
+fit();requestAnimationFrame(draw);
+
+/* vitals */
+setInterval(()=>{
+  const c=18+Math.round(Math.random()*22),r=39+Math.round(Math.random()*6);
+  $('#cpu').textContent=c+'%';$('#ram').textContent=r+'%';
+  $('#mCpu').style.width=c+'%';$('#mRam').style.width=r+'%';
+},2500);
+
+/* chat */
+const REPLIES=['Done. Anything else?','Got it. I’ll check and tell you what I find.','I can do that. Want me to confirm before I act?'];
+function send(){
+  const v=$('#ci').value.trim();if(!v)return;
+  const m=$('#msgs');
+  const a=document.createElement('div');a.className='msg me';a.textContent=v;m.appendChild(a);$('#ci').value='';
+  setTimeout(()=>{const b=document.createElement('div');b.className='msg ai';b.textContent=REPLIES[Math.floor(Math.random()*REPLIES.length)];m.appendChild(b);m.scrollTop=m.scrollHeight},700);
+  m.scrollTop=m.scrollHeight;
+}
+$('#send').onclick=send;$('#ci').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+
+/* files */
+const xf=$('#xfers');
+function addX(name,size,dir,pct){
+  const d=document.createElement('div');d.className='row';
+  d.innerHTML=`<div class="grow">${name}<small>${dir} · ${size}</small><div class="meter"><i style="width:${pct}%"></i></div></div><span class="tag ${pct===100?'ok':'pend'}">${pct===100?'Verified':pct+'%'}</span>`;
+  xf.prepend(d);return d;
+}
+addX('project-notes.pdf','2.4 MB','Phone → Laptop',100);
+addX('Design-v3.zip','48 MB','Laptop → Phone',100);
+$('#pick').onclick=()=>$('#fi').click();
+$('#fi').onchange=e=>{
+  [...e.target.files].forEach(f=>{
+    const el=addX(f.name,(f.size/1048576).toFixed(1)+' MB','Phone → Laptop',0);
+    let p=0;const iv=setInterval(()=>{
+      p=Math.min(100,p+8+Math.random()*14|0);
+      el.querySelector('i').style.width=p+'%';
+      const tg=el.querySelector('.tag');tg.textContent=p===100?'Verified':p+'%';
+      if(p===100){tg.className='tag ok';clearInterval(iv);log('Sent '+f.name)}
+    },300);
+  });
+};
+
+/* memory */
+const MEM={memP:['Prefers answers in English and Tamil','Wakes up at 6:30 am','Likes short replies'],memJ:['RIANIS AI — build plan and phases','Portfolio site — redesign notes']};
+Object.entries(MEM).forEach(([k,list])=>list.forEach(t=>{
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<div class="grow">${t}</div><button class="btn" aria-label="Delete memory">Delete</button>`;
+  r.querySelector('button').onclick=()=>{r.remove();log('Memory deleted')};
+  $('#'+k).appendChild(r);
+}));
+
+/* knowledge */
+function search(){
+  const q=$('#ki').value.trim();if(!q)return;
+  const R=[['Primary source','Official documentation','High','Matches two other sources.'],['News report','Independent coverage','Medium','Published this week; details may change.'],['Community post','Forum discussion','Low','Unverified. RIANIS is not sure about this one.']];
+  $('#kres').innerHTML=R.map(r=>`<div class="panel"><div class="row" style="border:0;padding:0"><div class="grow"><b>${r[0]}</b><small>${r[1]} · about “${q.replace(/</g,'&lt;')}”</small></div><span class="tag ${r[2]==='High'?'ok':r[2]==='Low'?'pend':''}">${r[2]} trust</span></div><p style="color:var(--dim);font-size:14px;margin-top:8px">${r[3]}</p></div>`).join('');
+}
+$('#ks').onclick=search;$('#ki').addEventListener('keydown',e=>{if(e.key==='Enter')search()});
+
+/* qr (decorative pairing pattern) */
+(function(){
+  const c=$('#qr').getContext('2d'),n=21,s=8;let x=7;
+  const rnd=()=>(x=x*1103515245+12345&0x7fffffff)/0x7fffffff;
+  c.fillStyle='#e6f1ff';c.fillRect(0,0,168,168);c.fillStyle='#03060c';
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const f=(i<7&&j<7)||(i<7&&j>13)||(i>13&&j<7);
+    if(f){const a=i%14,b=j%14,e=Math.min(i<7?i:i-14,6),k=(a===0||a===6||b===0||b===6||(a>1&&a<5&&b>1&&b<5));if(k)c.fillRect(j*s,i*s,s,s)}
+    else if(rnd()>.5)c.fillRect(j*s,i*s,s,s);
+  }
+})();
+let secs=300;setInterval(()=>{secs=secs?secs-1:300;$('#exp').textContent=String(secs/60|0).padStart(2,'0')+':'+String(secs%60).padStart(2,'0')},1000);
+
+/* emergency disconnect */
+let linked=true;
+$('#kill').onclick=()=>{
+  linked=!linked;
+  ['dLap','dPhone'].forEach(i=>$('#'+i).classList.toggle('off',!linked));
+  $('#tLap').textContent=linked?'Laptop · Wi-Fi · 12 ms':'Laptop · disconnected';
+  $('#tPhone').textContent=linked?'Phone · Wi-Fi · 9 ms':'Phone · disconnected';
+  ['s1','s2'].forEach(i=>{const e=$('#'+i);e.textContent=linked?'Online':'Offline';e.className='tag '+(linked?'ok':'pend')});
+  $('#kill').textContent=linked?'Disconnect all devices':'Reconnect devices';
+  log(linked?'Devices reconnected':'All devices disconnected');
+};
+</script>
+</body>
+</html>
