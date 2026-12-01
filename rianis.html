@@ -481,7 +481,41 @@ async function run(sc){
   setState('idle','Say “Hey RIANIS” or tap the button below.');
   busy=false;$('#mic').disabled=false;sc.done&&sc.done();
 }
-$('#mic').onclick=()=>run(SCRIPTS[si++%SCRIPTS.length]);
+function speak(text){
+  if(!('speechSynthesis' in window))return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.rate=.95;speechSynthesis.speak(u);
+}
+
+async function processVoice(text){
+  const q=text.toLowerCase().trim();
+  $('#tx').textContent=text;log('Voice: '+text);
+  if(q.includes('open')&&q.includes('vs code')){await callAgent('open_app',{app:'vscode'}).catch(()=>{});speak('Opening Visual Studio Code');}
+  else if(q.includes('open')&&q.includes('chrome')){await callAgent('open_app',{app:'chrome'}).catch(()=>{});speak('Opening Chrome');}
+  else if(q.includes('open')&&q.includes('terminal')){await callAgent('open_app',{app:'terminal'}).catch(()=>{});speak('Opening terminal');}
+  else if(q.includes('open')&&(q.includes('download')||q.includes('documents')||q.includes('desktop'))){const folder=q.includes('download')?'downloads':q.includes('document')?'documents':'desktop';await callAgent('open_folder',{folder}).catch(()=>{});speak('Opening '+folder+' folder');}
+  else if(q.includes('lock')){await callAgent('lock').catch(()=>{});speak('Laptop locked');}
+  else if(q.includes('sleep')){await callAgent('sleep').catch(()=>{});speak('Laptop set to sleep');}
+  else if(q.includes('battery')||q.includes('status')){await syncLaptopStatus();const battery=$('#bat').textContent;speak('Battery is '+battery+' percent');}
+  else if(q.includes('shut down')||q.includes('shutdown')){confirmAct('Shut down the laptop?','Unsaved work may be lost.',()=>callAgent('shutdown',{confirmed:true}).catch(()=>{}));speak('Please confirm shutdown');}
+  else if(q.includes('restart')){confirmAct('Restart the laptop?','Unsaved work may be lost.',()=>callAgent('restart',{confirmed:true}).catch(()=>{}));speak('Please confirm restart');}
+  else{speak('I heard '+text+'. This command is not connected yet.');}
+}
+
+function startVoice(){
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Recognition){alert('Voice recognition is not supported in this browser. Use Chrome or Edge.');return run(SCRIPTS[si++%SCRIPTS.length]);}
+  const recognition=new Recognition();recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
+  recognition.onstart=()=>setState('listening','Listening…');
+  recognition.onerror=e=>{setState('idle','Voice error: '+e.error);busy=false;$('#mic').disabled=false};
+  recognition.onend=()=>{if(state==='listening')setState('idle','Say “Hey RIANIS” or tap the button below.')};
+  recognition.onresult=e=>processVoice(e.results[0][0].transcript);
+  busy=true;$('#mic').disabled=true;recognition.start();
+  setTimeout(()=>{$('#mic').disabled=false;busy=false},1000);
+}
+
+$('#mic').onclick=startVoice;
 ['Open VS Code','Show laptop battery','Shut down laptop'].forEach((n,i)=>{
   const b=document.createElement('button');b.textContent=n;b.onclick=()=>run(SCRIPTS[i]);$('#chips').appendChild(b);
 });
@@ -562,25 +596,49 @@ $('#send').onclick=send;$('#ci').addEventListener('keydown',e=>{if(e.key==='Ente
 
 /* files */
 const xf=$('#xfers');
-function addX(name,size,dir,pct){
+function addX(name,size,dir,pct,status='Verified'){
   const d=document.createElement('div');d.className='row';
-  d.innerHTML=`<div class="grow">${name}<small>${dir} · ${size}</small><div class="meter"><i style="width:${pct}%"></i></div></div><span class="tag ${pct===100?'ok':'pend'}">${pct===100?'Verified':pct+'%'}</span>`;
+  d.innerHTML=`<div class="grow"><b>${name}</b><small>${dir} · ${size}</small><div class="meter"><i style="width:${pct}%"></i></div></div><span class="tag ${status==='Verified'?'ok':'pend'}">${status}</span>`;
   xf.prepend(d);return d;
 }
-addX('project-notes.pdf','2.4 MB','Phone → Laptop',100);
-addX('Design-v3.zip','48 MB','Laptop → Phone',100);
+
+async function refreshFiles(){
+  try{
+    const response=await fetch(`${AGENT}/api/files?folder=downloads`,{cache:'no-store'});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Cannot list Downloads');
+    xf.innerHTML='';
+    result.files.forEach(file=>{
+      const row=addX(file.name,(file.size/1048576).toFixed(2)+' MB','Laptop · Downloads',100);
+      const open=document.createElement('button');open.className='btn';open.textContent='Open';open.style='margin-left:8px';
+      open.onclick=()=>callAgent('open_file',{folder:'downloads',name:file.name}).catch(()=>{});
+      row.appendChild(open);
+    });
+  }catch(error){
+    xf.innerHTML='<div class="row"><div class="grow">Start the local RIANIS agent to access Downloads.</div></div>';
+  }
+}
+
 $('#pick').onclick=()=>$('#fi').click();
-$('#fi').onchange=e=>{
-  [...e.target.files].forEach(f=>{
-    const el=addX(f.name,(f.size/1048576).toFixed(1)+' MB','Phone → Laptop',0);
-    let p=0;const iv=setInterval(()=>{
-      p=Math.min(100,p+8+Math.random()*14|0);
-      el.querySelector('i').style.width=p+'%';
-      const tg=el.querySelector('.tag');tg.textContent=p===100?'Verified':p+'%';
-      if(p===100){tg.className='tag ok';clearInterval(iv);log('Sent '+f.name)}
-    },300);
-  });
+$('#fi').onchange=async e=>{
+  for(const f of [...e.target.files]){
+    if(f.size>10*1024*1024){addX(f.name,(f.size/1048576).toFixed(1)+' MB','Phone → Laptop',0,'Too large');continue}
+    const el=addX(f.name,(f.size/1048576).toFixed(1)+' MB','Phone → Laptop',10,'Uploading');
+    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(f)});
+    try{
+      const result=await callAgent('upload_file',{folder:'downloads',name:f.name,data});
+      el.querySelector('i').style.width='100%';const tg=el.querySelector('.tag');tg.textContent='Verified';tg.className='tag ok';
+    }catch(error){el.querySelector('.tag').textContent='Failed'}
+  }
+  await refreshFiles();
 };
+
+const filesToolbar=document.createElement('div');filesToolbar.className='actions';
+filesToolbar.style='margin-bottom:12px';
+const openDownloads=document.createElement('button');openDownloads.className='btn';openDownloads.textContent='Open Downloads';openDownloads.onclick=()=>callAgent('open_folder',{folder:'downloads'}).catch(()=>{});
+const refreshDownloads=document.createElement('button');refreshDownloads.className='btn';refreshDownloads.textContent='Refresh';refreshDownloads.onclick=refreshFiles;
+filesToolbar.append(openDownloads,refreshDownloads);xf.before(filesToolbar);
+refreshFiles();
 
 /* memory */
 const MEM={memP:['Prefers answers in English and Tamil','Wakes up at 6:30 am','Likes short replies'],memJ:['RIANIS AI — build plan and phases','Portfolio site — redesign notes']};

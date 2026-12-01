@@ -1,7 +1,7 @@
+import base64
 import json
 import os
 import subprocess
-import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -25,6 +25,23 @@ APP_PATHS = {
     "spotify": r"C:\Users\moham\AppData\Roaming\Spotify\Spotify.exe",
     "notes": r"C:\Windows\System32\notepad.exe",
 }
+
+USER_HOME = os.path.expanduser("~")
+ALLOWED_FOLDERS = {
+    "downloads": os.path.join(USER_HOME, "Downloads"),
+    "desktop": os.path.join(USER_HOME, "Desktop"),
+    "documents": os.path.join(USER_HOME, "Documents"),
+}
+
+
+def safe_file_path(folder, filename):
+    base = ALLOWED_FOLDERS.get(str(folder).lower())
+    if not base:
+        raise PermissionError("Folder is not in the allowlist")
+    candidate = os.path.abspath(os.path.join(base, str(filename).replace("/", "\\")))
+    if os.path.commonpath([os.path.abspath(base), candidate]) != os.path.abspath(base):
+        raise PermissionError("Path escapes the allowed folder")
+    return candidate
 
 
 def powershell(script):
@@ -88,6 +105,36 @@ def run_action(action, params=None):
         subprocess.Popen([path], shell=False)
         return f"Opened {app}"
 
+    if action == "upload_file":
+        folder = str(params.get("folder", "downloads"))
+        name = os.path.basename(str(params.get("name", "upload.bin")))
+        encoded = str(params.get("data", ""))
+        if len(encoded) > 14_000_000:
+            raise ValueError("File is too large; 10 MB limit")
+        target = safe_file_path(folder, name)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as handle:
+            handle.write(base64.b64decode(encoded))
+        return f"Saved {name} to {folder.title()}"
+
+    if action == "open_file":
+        folder = str(params.get("folder", "downloads"))
+        name = str(params.get("name", ""))
+        target = safe_file_path(folder, name)
+        if not os.path.isfile(target):
+            raise FileNotFoundError("File not found")
+        os.startfile(target)
+        return f"Opened {os.path.basename(target)}"
+
+    if action == "open_folder":
+        folder = str(params.get("folder", "downloads"))
+        base = ALLOWED_FOLDERS.get(folder)
+        if not base:
+            raise PermissionError("Folder is not in the allowlist")
+        os.makedirs(base, exist_ok=True)
+        os.startfile(base)
+        return f"Opened {folder.title()} folder"
+
     if action == "volume":
         volume = max(0, min(100, int(params.get("value", 50))))
         script = (
@@ -134,12 +181,43 @@ class AgentHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        path = urllib.parse.urlparse(self.path).path
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        query = urllib.parse.parse_qs(parsed.query)
         if path == "/api/status":
             self._send_json(200, laptop_status())
             return
         if path == "/api/ping":
             self._send_json(200, {"ok": True, "service": "RIANIS Local Agent"})
+            return
+        if path == "/api/files":
+            try:
+                folder = query.get("folder", ["downloads"])[0]
+                base = ALLOWED_FOLDERS.get(folder.lower())
+                if not base:
+                    raise PermissionError("Folder is not in the allowlist")
+                os.makedirs(base, exist_ok=True)
+                files = []
+                for name in sorted(os.listdir(base))[:100]:
+                    full = os.path.join(base, name)
+                    if os.path.isfile(full):
+                        files.append({"name": name, "size": os.path.getsize(full), "folder": folder.lower()})
+                self._send_json(200, {"folder": folder.lower(), "files": files})
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+        if path == "/api/download":
+            try:
+                folder = query.get("folder", ["downloads"])[0]
+                name = query.get("name", [""])[0]
+                target = safe_file_path(folder, name)
+                if not os.path.isfile(target):
+                    raise FileNotFoundError("File not found")
+                with open(target, "rb") as handle:
+                    encoded = base64.b64encode(handle.read()).decode("ascii")
+                self._send_json(200, {"name": os.path.basename(target), "data": encoded})
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
             return
         self._send_json(404, {"error": "Not found"})
 
