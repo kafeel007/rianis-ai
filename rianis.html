@@ -206,9 +206,9 @@ dialog p{color:var(--dim);font-size:14px;margin-bottom:16px}
             <div class="panel">
               <h3>Laptop status</h3>
               <div class="vit">
-                <div><b id="cpu">23%</b><span>CPU</span></div>
-                <div><b id="ram">41%</b><span>Memory</span></div>
-                <div><b id="bat">86%</b><span>Battery</span></div>
+                <div><b id="cpu">N/A</b><span>CPU</span></div>
+                <div><b id="ram">N/A</b><span>Memory</span></div>
+                <div><b id="bat">N/A</b><span>Battery</span></div>
               </div>
             </div>
             <div class="panel">
@@ -239,9 +239,9 @@ dialog p{color:var(--dim);font-size:14px;margin-bottom:16px}
         <div class="grid g2">
           <div class="panel">
             <h3>Live status</h3>
-            <div class="row"><div class="grow">CPU<div class="meter"><i id="mCpu" style="width:23%"></i></div></div></div>
-            <div class="row"><div class="grow">Memory<div class="meter"><i id="mRam" style="width:41%"></i></div></div></div>
-            <div class="row"><div class="grow">Battery<div class="meter"><i id="mBat" style="width:86%"></i></div></div></div>
+            <div class="row"><div class="grow">CPU<div class="meter"><i id="mCpu" style="width:0%"></i></div></div></div>
+            <div class="row"><div class="grow">Memory<div class="meter"><i id="mRam" style="width:0%"></i></div></div></div>
+            <div class="row"><div class="grow">Battery<div class="meter"><i id="mBat" style="width:0%"></i></div></div></div>
           </div>
           <div class="panel">
             <h3>Quick actions</h3>
@@ -357,6 +357,47 @@ dialog p{color:var(--dim);font-size:14px;margin-bottom:16px}
 
 <script>
 const $=s=>document.querySelector(s);
+const AGENT='http://127.0.0.1:8765';
+
+async function callAgent(action,params={}){
+  try{
+    const response=await fetch(`${AGENT}/api/action`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,...params})
+    });
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Laptop action failed');
+    log(result.message);
+    return result;
+  }catch(error){
+    log('Laptop agent unavailable');
+    alert('Cannot reach the RIANIS Local Agent. Start start-agent.bat on this laptop.');
+    throw error;
+  }
+}
+
+async function syncLaptopStatus(){
+  try{
+    const response=await fetch(`${AGENT}/api/status`,{cache:'no-store'});
+    if(!response.ok)throw new Error('Status unavailable');
+    const status=await response.json();
+    $('#cpu').textContent=Math.round(status.cpu)+'%';
+    $('#ram').textContent=Math.round(status.memory)+'%';
+    $('#bat').textContent=status.battery===null?'N/A':Math.round(status.battery)+'%';
+    $('#mCpu').style.width=Math.round(status.cpu)+'%';
+    $('#mRam').style.width=Math.round(status.memory)+'%';
+    if(status.battery!==null)$('#mBat').style.width=Math.round(status.battery)+'%';
+    $('#dLap').classList.remove('off');$('#dPhone').classList.remove('off');
+    $('#tLap').textContent=`${status.computer} · local agent · online`;
+    $('#s1').textContent='Online';$('#s1').className='tag ok';
+  }catch(_){
+    $('#dLap').classList.add('off');$('#tLap').textContent='Laptop · agent offline';
+    $('#s1').textContent='Offline';$('#s1').className='tag pend';
+  }
+}
+
+syncLaptopStatus();setInterval(syncLaptopStatus,5000);
+
 const I={
  core:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>',
  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
@@ -403,15 +444,19 @@ function confirmAct(title,msg,ok){
 }
 
 /* quick actions */
-[['Lock','Laptop locked',0],['Sleep','Laptop going to sleep',0],['Wake up','Wake-on-LAN packet sent',0],['Restart','Restart the laptop?',1],['Shut down','Shut down the laptop?',1]]
-.forEach(([n,m,c])=>{
+[['Lock','lock','Laptop locked',0],['Sleep','sleep','Laptop going to sleep',0],['Wake up','wake','Wake-on-LAN is not available until pairing is configured',0],['Restart','restart','Restart the laptop?',1],['Shut down','shutdown','Shut down the laptop?',1]]
+.forEach(([n,action,m,c])=>{
   const b=document.createElement('button');b.className='btn'+(c?' warn':'');b.textContent=n;
-  b.onclick=()=>c?confirmAct(m,'Unsaved work on the laptop may be lost.',()=>log(n+' sent to laptop')):log(m);
+  b.onclick=()=>{
+    if(action==='wake'){log(m);return}
+    if(c)confirmAct(m,'Unsaved work on the laptop may be lost.',()=>callAgent(action,{confirmed:true}).catch(()=>{}));
+    else callAgent(action).catch(()=>{});
+  };
   $('#lapActs').appendChild(b);
 });
-['Chrome','VS Code','Terminal','Spotify','Notes'].forEach(n=>{
+[['Chrome','chrome'],['VS Code','vscode'],['Terminal','terminal'],['Spotify','spotify'],['Notes','notes']].forEach(([n,key])=>{
   const b=document.createElement('button');b.className='btn';b.textContent='Open '+n;
-  b.onclick=()=>log(n+' opened on laptop');$('#apps').appendChild(b);
+  b.onclick=()=>callAgent('open_app',{app:key}).catch(()=>{});$('#apps').appendChild(b);
 });
 
 /* voice states */
@@ -421,9 +466,9 @@ const STATES={
 };
 let state='idle',busy=false;
 const SCRIPTS=[
- {q:'“Hey RIANIS, open VS Code on my laptop.”',p:'Checking permission, then launching the app…',a:'Opening VS Code on your laptop.',done:()=>log('VS Code opened on laptop')},
- {q:'“Hey RIANIS, show my laptop battery.”',p:'Reading laptop status…',a:'Your laptop is at 86% and not charging.'},
- {q:'“Hey RIANIS, shut down my laptop.”',p:'This is a sensitive action…',a:'That needs your confirmation first.',done:()=>confirmAct('Shut down the laptop?','RIANIS will turn off Rianis-Laptop. Unsaved work may be lost.',()=>log('Shut down sent to laptop'))}
+ {q:'“Hey RIANIS, open VS Code on my laptop.”',p:'Checking permission, then launching the app…',a:'Opening VS Code on your laptop.',done:()=>callAgent('open_app',{app:'vscode'}).catch(()=>{})},
+ {q:'“Hey RIANIS, show my laptop battery.”',p:'Reading laptop status…',a:'Reading the real laptop battery level.',done:()=>syncLaptopStatus()}, 
+ {q:'“Hey RIANIS, shut down my laptop.”',p:'This is a sensitive action…',a:'That needs your confirmation first.',done:()=>confirmAct('Shut down the laptop?','RIANIS will turn off Rianis-Laptop. Unsaved work may be lost.',()=>callAgent('shutdown',{confirmed:true}).catch(()=>{}))}
 ];
 let si=0;
 function setState(s,txt){state=s;$('#state').textContent=STATES[s].t;if(txt!=null)$('#tx').textContent=txt}
@@ -502,12 +547,7 @@ function draw(t){
 }
 fit();requestAnimationFrame(draw);
 
-/* vitals */
-setInterval(()=>{
-  const c=18+Math.round(Math.random()*22),r=39+Math.round(Math.random()*6);
-  $('#cpu').textContent=c+'%';$('#ram').textContent=r+'%';
-  $('#mCpu').style.width=c+'%';$('#mRam').style.width=r+'%';
-},2500);
+/* vitals are synced by syncLaptopStatus() */
 
 /* chat */
 const REPLIES=['Done. Anything else?','Got it. I’ll check and tell you what I find.','I can do that. Want me to confirm before I act?'];
